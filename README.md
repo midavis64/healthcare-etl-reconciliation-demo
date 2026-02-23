@@ -1,104 +1,165 @@
-# healthcare-etl-reconciliation-demo
+# Healthcare ETL Reconciliation Demo
 
-A portfolio-ready demo that mirrors a **healthcare payer** workflow:
+A Dockerized PostgreSQL project that simulates a healthcare payer data
+workflow, including eligibility validation, provider adjudication
+reporting, reconciliation controls, and parameterized exports.
 
-- Provider adjudication reconciliation report (monthly paid totals by provider type)
-- Eligibility validation (membership extract vs enrollment file)
-- ETL-style exception surfacing and basic acceptance tests
-- Parameterized export pattern (Postgres function as a stand-in for stored procedures)
+All data in this repository is synthetic and generated for demonstration
+purposes.
 
-> Everything is **synthetic** data generated for interview/portfolio purposes.
+------------------------------------------------------------------------
 
-## Stack
+## Overview
 
-- PostgreSQL (Docker)
-- SQL (CTEs, joins, aggregates, basic indexing)
-- Optional Python helper for quick local stats
+This project models a simplified payer analytics environment with the
+following core components:
 
-## Quick Start
+-   Provider reference data
+-   Member master data
+-   Enrollment file (authoritative eligibility)
+-   Membership extract (upstream source with formatting inconsistencies)
+-   Claims fact table
+-   Payments table
 
-### 1) Start Postgres
+The project focuses on:
 
-```bash
+-   Eligibility reconciliation and normalization
+-   Provider adjudication reporting
+-   Control totals and acceptance testing
+-   Query performance evaluation
+-   Parameterized export patterns
+
+------------------------------------------------------------------------
+
+## Architecture
+
+The environment runs in a Dockerized PostgreSQL instance.
+
+**Tech stack:** - PostgreSQL 16 - Docker / Docker Compose - SQL (CTEs,
+joins, aggregation, indexing) - Optional Python helper for quick
+aggregation checks
+
+------------------------------------------------------------------------
+
+## Key Workflows
+
+### 1. Eligibility Validation
+
+Compares a membership extract to the authoritative enrollment file.
+
+Validation logic includes:
+
+-   Join on `member_id` and `coverage_month`
+-   Normalization of `plan_code` using `TRIM` and `UPPER`
+-   Identification of mismatches
+-   Monthly reconciliation summary output
+-   Exception detail reporting
+
+This models upstream formatting inconsistencies and downstream
+validation controls.
+
+------------------------------------------------------------------------
+
+### 2. Provider Adjudication Reporting
+
+Aggregates paid claims by:
+
+-   Calendar month
+-   Provider type
+
+Join logic:
+
+-   `claims.provider_npi = providers.provider_npi`
+-   `claim_status = 'PAID'`
+-   Monthly aggregation via `DATE_TRUNC`
+
+Output includes:
+
+-   Paid claim counts
+-   Total paid amounts
+-   Month-level summaries
+
+------------------------------------------------------------------------
+
+### 3. Parameterized Export Pattern
+
+Implements a PostgreSQL function that behaves like a stored procedure:
+
+-   Accepts date parameters
+-   Returns aggregated adjudication results
+-   Enables reusable report execution without hard-coded filters
+
+------------------------------------------------------------------------
+
+### 4. Acceptance Tests & Controls
+
+Basic validation checks include:
+
+-   Row count verification
+-   Null integrity checks
+-   Control total comparison (claims vs payments)
+-   Query-level reconciliation outputs
+
+These simulate lightweight ETL validation safeguards.
+
+------------------------------------------------------------------------
+
+## Setup Instructions
+
+### Start the database
+
+``` bash
 docker compose up -d
 ```
 
-This initializes tables via `sql/init/001_init.sql`.
+### Load synthetic data
 
-### 2) Load demo CSVs into Postgres
-
-```bash
+``` bash
 docker exec -i healthcare_demo_pg psql -U analyst -d healthcare_demo < scripts/copy_load.sql
 ```
 
-### 3) Run the key reports
+### Run provider adjudication report
 
-**Provider adjudication report (monthly totals)**
-
-```bash
+``` bash
 docker exec -i healthcare_demo_pg psql -U analyst -d healthcare_demo < sql/queries/01_provider_adjudication_report.sql
 ```
 
-**Eligibility validation summary**
+### Run eligibility validation
 
-```bash
+``` bash
 docker exec -i healthcare_demo_pg psql -U analyst -d healthcare_demo < sql/queries/02_eligibility_validation.sql
 ```
 
-**Eligibility exception details (sample)**
+------------------------------------------------------------------------
 
-```bash
-docker exec -i healthcare_demo_pg psql -U analyst -d healthcare_demo < sql/queries/03_eligibility_exceptions.sql
-```
+## Performance Exploration
 
-### 4) Run acceptance tests
+To analyze query plans:
 
-```bash
-docker exec -i healthcare_demo_pg psql -U analyst -d healthcare_demo < sql/tests/01_acceptance_tests.sql
-```
-
-## Parameterized export pattern
-
-Create the function:
-
-```bash
-docker exec -i healthcare_demo_pg psql -U analyst -d healthcare_demo < sql/procs/01_fn_paid_totals_by_provider_type.sql
-```
-
-Run it:
-
-```bash
-docker exec -it healthcare_demo_pg psql -U analyst -d healthcare_demo
-```
-
-Then inside psql:
-
-```sql
-SELECT * FROM demo.fn_paid_totals_by_provider_type('2024-01-01'::date, '2025-01-01'::date);
-```
-
-## Performance demo
-
-Run:
-
-```bash
+``` bash
 docker exec -i healthcare_demo_pg psql -U analyst -d healthcare_demo < sql/queries/04_explain_analyze_paid_by_month.sql
 ```
 
-Look for whether the plan uses indexes (vs sequential scans) and compare runtimes if you drop/recreate indexes.
+This can be used to compare sequential scans vs indexed execution paths.
 
-## Repo structure
+------------------------------------------------------------------------
 
-- `data/raw/` – synthetic CSVs
-- `sql/init/` – schema + table creation
-- `scripts/copy_load.sql` – `\copy` loads from mounted CSVs
-- `sql/queries/` – the actual reports + validations
-- `sql/tests/` – acceptance tests
-- `docs/` – requirements spec + reconciliation log template
+## Repository Structure
 
-## Interview talking points this repo supports
+    data/raw/               # Synthetic source files
+    sql/init/               # Schema initialization
+    sql/queries/            # Reporting and validation queries
+    sql/procs/              # Parameterized function
+    sql/tests/              # Acceptance checks
+    scripts/                # Data load scripts
+    docs/                   # Requirements and reconciliation documentation
 
-- “Provider adjudication report”: joining provider reference + claims, grouping paid amounts by month/type
-- “Eligibility validation”: normalization (trim/upper), mismatch detection, exception reporting
-- “ETL validation mindset”: acceptance tests, control totals, reconciliation log template
-- “Troubleshooting”: investigate mismatches, isolate exceptions, verify fixes with aggregates
+------------------------------------------------------------------------
+
+## Notes
+
+-   All data is synthetic and randomly generated.
+-   This project focuses on SQL-based data validation and reporting
+    patterns rather than application-layer development.
+-   Designed to model reconciliation and eligibility validation
+    workflows commonly found in payer analytics environments.
